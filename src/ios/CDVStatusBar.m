@@ -199,9 +199,9 @@ static const void *kStatusBarStyle = &kStatusBarStyle;
 
 - (void) initializeStatusBarBackgroundView
 {
-    CGRect statusBarFrame = [UIApplication sharedApplication].statusBarFrame;
+    CGRect statusBarFrame = [self currentStatusBarFrame];
 
-    if ([[UIApplication sharedApplication]statusBarOrientation] == UIInterfaceOrientationPortraitUpsideDown &&
+    if ([self currentInterfaceOrientation] == UIInterfaceOrientationPortraitUpsideDown &&
         statusBarFrame.size.height + statusBarFrame.origin.y == [self.viewController.view.window bounds].size.height) {
 
         // When started in upside-down orientation on iOS 7, status bar will be bound to lower edge of the
@@ -420,18 +420,58 @@ static const void *kStatusBarStyle = &kStatusBarStyle;
     }
 }
 
+// The window scene the web view is in (or the app's first one, before the view is in a window).
+- (UIWindowScene*)currentWindowScene API_AVAILABLE(ios(13.0))
+{
+    UIWindowScene* scene = self.viewController.view.window.windowScene;
+    if (scene) {
+        return scene;
+    }
+    for (UIScene* connected in [UIApplication sharedApplication].connectedScenes) {
+        if ([connected isKindOfClass:[UIWindowScene class]]) {
+            return (UIWindowScene*)connected;
+        }
+    }
+    return nil;
+}
+
+// The status bar frame of that scene. UIApplication.statusBarFrame is deprecated and, in a scene-based app
+// built with the iOS 27 SDK (cordova-ios 8), returns an empty rect: the web view then started at y = 0, under
+// the status bar, and whatever the page has at the top (its header, an ad's close button) sat beneath it.
+- (CGRect)currentStatusBarFrame
+{
+    if (@available(iOS 13.0, *)) {
+        UIStatusBarManager* manager = [self currentWindowScene].statusBarManager;
+        if (manager) {
+            return manager.statusBarFrame;
+        }
+    }
+    return [UIApplication sharedApplication].statusBarFrame;
+}
+
+- (UIInterfaceOrientation)currentInterfaceOrientation
+{
+    if (@available(iOS 13.0, *)) {
+        UIWindowScene* scene = [self currentWindowScene];
+        if (scene) {
+            return scene.interfaceOrientation;
+        }
+    }
+    return [UIApplication sharedApplication].statusBarOrientation;
+}
+
 // Height of the area the status bar background covers and the web view starts below. On iPhones with a
 // Dynamic Island the safe area (e.g. 62 pt) is taller than the status bar frame (54 pt); starting the web view
 // at 54 pt leaves the rest of the safe area as a blank band between the status bar and the page.
 - (CGFloat)statusBarAreaHeight
 {
-    CGFloat height = [UIApplication sharedApplication].statusBarFrame.size.height;
+    CGFloat height = [self currentStatusBarFrame].size.height;
     CGFloat safeTop = self.viewController.view.window.safeAreaInsets.top;
     return (height > 0 && safeTop > height) ? safeTop : height;
 }
 
 -(void)resizeStatusBarBackgroundView {
-    CGRect statusBarFrame = [UIApplication sharedApplication].statusBarFrame;
+    CGRect statusBarFrame = [self currentStatusBarFrame];
     CGRect sbBgFrame = _statusBarBackgroundView.frame;
     sbBgFrame.size = CGSizeMake(statusBarFrame.size.width, [self statusBarAreaHeight]);
     _statusBarBackgroundView.frame = sbBgFrame;
@@ -448,7 +488,7 @@ static const void *kStatusBarStyle = &kStatusBarStyle;
 
     self.webView.frame = bounds;
 
-    CGRect statusBarFrame = [UIApplication sharedApplication].statusBarFrame;
+    CGRect statusBarFrame = [self currentStatusBarFrame];
     CGRect frame = self.webView.frame;
     CGFloat height = statusBarFrame.size.height;
 
